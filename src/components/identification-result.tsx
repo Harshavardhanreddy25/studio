@@ -5,13 +5,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import type { ScanResult } from '@/lib/types';
-import { Sparkles, Lightbulb, TriangleAlert } from 'lucide-react';
+import { Sparkles, Lightbulb, TriangleAlert, CircuitBoard } from 'lucide-react';
 
 interface IdentificationResultProps {
   result: ScanResult | null;
   isLoading: boolean;
   error: string | null;
   suggestion: string | null;
+  arduinoMessage: string | null;
 }
 
 function getConfidenceColor(confidence: number) {
@@ -20,7 +21,7 @@ function getConfidenceColor(confidence: number) {
     return 'bg-muted-foreground';
 }
 
-export function IdentificationResult({ result, isLoading, error, suggestion }: IdentificationResultProps) {
+export function IdentificationResult({ result, isLoading, error, suggestion, arduinoMessage }: IdentificationResultProps) {
   if (isLoading && !result && !suggestion && !error) {
     return (
         <Card className="w-full">
@@ -100,6 +101,13 @@ export function IdentificationResult({ result, isLoading, error, suggestion }: I
             </div>
             <Progress value={confidencePercentage} className="h-3" indicatorClassName={getConfidenceColor(result.confidence)}/>
         </div>
+        {arduinoMessage && (
+            <Alert>
+                <CircuitBoard className="h-4 w-4" />
+                <AlertTitle>Arduino Status</AlertTitle>
+                <AlertDescription>{arduinoMessage}</AlertDescription>
+            </Alert>
+        )}
       </CardContent>
     </Card>
   );

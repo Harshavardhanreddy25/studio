@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import type { IdentifyMaterialOutput } from '@/ai/flows/identify-material-from-camera-feed';
 import { identifyMaterial } from '@/ai/flows/identify-material-from-camera-feed';
 import { illuminateImageForBetterIdentification } from '@/ai/flows/illuminate-image-for-better-identification';
+import { sendArduinoCommand } from '@/ai/flows/send-arduino-command';
 import type { ScanResult } from '@/lib/types';
 import { CameraFeed } from '@/components/camera-feed';
 import { IdentificationResult } from '@/components/identification-result';
@@ -18,6 +19,7 @@ export default function MetalDetectorPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [arduinoMessage, setArduinoMessage] = useState<string | null>(null);
   const [cameraKey, setCameraKey] = useState(Date.now()); // To re-mount camera on error
 
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function MetalDetectorPage() {
     }
   }, [history, isClient]);
 
-  const processResult = (result: IdentifyMaterialOutput, imageUrl: string) => {
+  const processResult = async (result: IdentifyMaterialOutput, imageUrl: string) => {
     const newScan: ScanResult = {
       id: new Date().toISOString() + Math.random(),
       material: result.material,
@@ -51,6 +53,22 @@ export default function MetalDetectorPage() {
     setCurrentResult(newScan);
     setHistory(prevHistory => [newScan, ...prevHistory].slice(0, 50)); // Limit history
     setSuggestion(null);
+
+    if (result.material !== 'unknown') {
+      try {
+        const arduinoResponse = await sendArduinoCommand({ material: result.material });
+        if (arduinoResponse.success) {
+          setArduinoMessage(arduinoResponse.message);
+        } else {
+          setArduinoMessage(`Arduino command failed: ${arduinoResponse.message}`);
+        }
+      } catch (e) {
+        console.error("Failed to send command to Arduino", e);
+        setArduinoMessage("Error: Could not send command to Arduino.");
+      }
+    } else {
+        setArduinoMessage(null);
+    }
   };
 
   const handleCapture = async (photoDataUri: string) => {
@@ -58,6 +76,7 @@ export default function MetalDetectorPage() {
     setError(null);
     setSuggestion(null);
     setCurrentResult(null);
+    setArduinoMessage(null);
 
     try {
       const idResult = await identifyMaterial({ photoDataUri });
@@ -71,12 +90,12 @@ export default function MetalDetectorPage() {
         } else if (enhancementResult.enhancedPhotoDataUri) {
           setSuggestion("Image enhanced. Re-scanning...");
           const newIdResult = await identifyMaterial({ photoDataUri: enhancementResult.enhancedPhotoDataUri });
-          processResult(newIdResult, enhancementResult.enhancedPhotoDataUri);
+          await processResult(newIdResult, enhancementResult.enhancedPhotoDataUri);
         } else {
             setSuggestion("Could not improve image. Please try again in better lighting.");
         }
       } else {
-        processResult(idResult, photoDataUri);
+        await processResult(idResult, photoDataUri);
       }
     } catch (e) {
       console.error(e);
@@ -110,7 +129,7 @@ export default function MetalDetectorPage() {
         </div>
         
         <div className="lg:col-span-2 flex flex-col gap-8">
-          <IdentificationResult result={currentResult} isLoading={isLoading} error={error} suggestion={suggestion} />
+          <IdentificationResult result={currentResult} isLoading={isLoading} error={error} suggestion={suggestion} arduinoMessage={arduinoMessage} />
           <ScanHistory history={history} onClearHistory={handleClearHistory} />
         </div>
       </div>
